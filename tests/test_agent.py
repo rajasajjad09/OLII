@@ -1,0 +1,82 @@
+import pytest
+from olii.core.agent import OliAgent
+from olii.core.memory import MemoryManager
+from olii.reasoning.planner import GoalPlanner
+from olii.reasoning.tree_search import LanguageTreeSearch
+from olii.reasoning.reflection import SelfCritique
+from olii.tools.file_ops import read_file_tool, write_file_tool, patch_file_tool
+from olii.tools.bash_executor import execute_bash
+from olii.tools.search import search_codebase, web_search_placeholder
+from olii.benchmarks.eval_runner import BenchmarkRunner
+
+def test_memory_manager():
+    """Tests short-term memory adding, retrieval, and summarizing/pruning."""
+    mem = MemoryManager(max_context_len=2)
+    mem.add_message("user", "Hello first")
+    mem.add_message("assistant", "Hi there")
+    assert len(mem.history) == 2
+
+    # Prunes when limit exceeded
+    mem.add_message("user", "Hello third")
+    assert len(mem.history) < 3
+    assert "[Compressed past interaction]" in mem.summary_prefix
+
+def test_goal_planner():
+    """Tests the breakdown of complex tasks by the GoalPlanner."""
+    planner = GoalPlanner()
+    checklist = planner.generate_checklist("Test code implementation")
+    assert len(checklist) >= 1
+    assert "task" in checklist[0]
+
+def test_oli_agent_run():
+    """Tests sequential execution and correction loop on a mockup run."""
+    agent = OliAgent()
+    output = agent.run("Improve agent coverage")
+    assert len(output) > 0
+
+def test_tools():
+    """Tests system tools: File reading/writing/patching and bash execution."""
+    filepath = "tests/test_temp_file.txt"
+    write_res = write_file_tool(filepath, "initial content")
+    assert "Success" in write_res
+
+    read_res = read_file_tool(filepath)
+    assert read_res == "initial content"
+
+    patch_res = patch_file_tool(filepath, "initial", "updated")
+    assert "Success" in patch_res
+    assert read_file_tool(filepath) == "updated content"
+
+    # bash execution
+    res = execute_bash("echo 'hello sandbox'")
+    assert res["success"] is True
+    assert "hello sandbox" in res["stdout"]
+
+    # codebase search
+    search_res = search_codebase("updated", "tests")
+    assert any("test_temp_file.txt" in path for path in search_res)
+
+    # Cleanup
+    execute_bash(f"rm -f {filepath}")
+
+def test_tree_search_and_reflection():
+    """Tests Monte Carlo tree search path tracing and code self-critique."""
+    searcher = LanguageTreeSearch(max_depth=2, num_branches=2)
+    thought = searcher.search("Optimize agent latency")
+    assert len(thought) > 0
+
+    critique = SelfCritique()
+    failure_info = critique.analyze_failure("print('hello')", "SyntaxError", 1)
+    assert "critique" in failure_info
+    assert failure_info["needs_retry"] is True
+
+def test_benchmark_runner():
+    """Tests execution of the self-correcting agent on mock benchmark tasks."""
+    runner = BenchmarkRunner()
+    samples = [
+        {"task": "Echo 'Hello'", "expected": "Hello"},
+        {"task": "Reverse a string 'abc'", "expected": "cba"}
+    ]
+    res = runner.run_benchmark_suite("HumanEval", samples)
+    assert res["success"] is True
+    assert res["average_score"] >= 90.0
