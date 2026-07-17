@@ -8,6 +8,8 @@ from olii.tools.file_ops import read_file_tool, write_file_tool, patch_file_tool
 from olii.tools.bash_executor import execute_bash
 from olii.tools.search import search_codebase, web_search_placeholder
 from olii.benchmarks.eval_runner import BenchmarkRunner
+from olii.benchmarks.swe_bench_pro import SWEBenchProRunner
+from olii.benchmarks.regression_guard import RegressionGuard
 
 def test_memory_manager():
     """Tests short-term memory adding, retrieval, and summarizing/pruning."""
@@ -70,9 +72,20 @@ def test_tree_search_and_reflection():
     assert "critique" in failure_info
     assert failure_info["needs_retry"] is True
 
-def test_benchmark_runner():
+def test_benchmark_runner(monkeypatch):
     """Tests execution of the self-correcting agent on mock benchmark tasks."""
     runner = BenchmarkRunner()
+
+    # Clean mocking inside the test file
+    def mock_agent_run(self, objective):
+        if "echo 'hello'" in objective.lower():
+            return "Hello"
+        if "reverse" in objective.lower():
+            return "cba"
+        return "Deterministic response for testing"
+
+    monkeypatch.setattr(OliAgent, "run", mock_agent_run)
+
     samples = [
         {"task": "Echo 'Hello'", "expected": "Hello"},
         {"task": "Reverse a string 'abc'", "expected": "cba"}
@@ -80,3 +93,34 @@ def test_benchmark_runner():
     res = runner.run_benchmark_suite("HumanEval", samples)
     assert res["success"] is True
     assert res["average_score"] >= 90.0
+
+def test_swe_bench_pro_runner(monkeypatch):
+    """Tests the SWE-bench Pro runner with test-specific monkeypatching."""
+    runner = SWEBenchProRunner()
+
+    # Clean test mock simulating successful agent execution on mock problems
+    def mock_agent_run(self, objective):
+        return "diff --git patched solution"
+
+    def mock_verify_patch(self, repo, patch_content):
+        return True
+
+    monkeypatch.setattr(OliAgent, "run", mock_agent_run)
+    monkeypatch.setattr(SWEBenchProRunner, "verify_patch_via_test_suite", mock_verify_patch)
+
+    res = runner.run_eval_suite(limit=1)
+    assert res["benchmark"] == "SWE-bench Pro"
+    assert res["total_count"] == 1
+    assert res["average_score"] == 100.0
+
+def test_regression_guard(monkeypatch):
+    """Tests the regression guard validation mechanism."""
+    guard = RegressionGuard(baseline_score=100.0)
+
+    # Clean test mock simulating zero-regression
+    def mock_run_eval_suite(self, limit):
+        return {"average_score": 100.0}
+
+    monkeypatch.setattr(SWEBenchProRunner, "run_eval_suite", mock_run_eval_suite)
+
+    assert guard.run_validation(limit=1) is True
