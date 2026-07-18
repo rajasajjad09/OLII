@@ -38,7 +38,7 @@ class LanguageTreeSearch:
 
             # 1. Expand node by generating multiple alternative paths/thoughts
             prompt = [
-                {"role": "system", "content": f"You are part of an MCTS/LATS reasoning engine. Generate {self.num_branches} diverse alternative thought approaches or next logical steps for achieving the goal. Output them as a numbered list: 1. thought, 2. thought."},
+                {"role": "system", "content": f"You are part of an MCTS/LATS reasoning engine. Generate {self.num_branches} diverse alternative thought approaches, next logical steps, or code fixes for achieving the goal. Output them as a numbered list: 1. thought, 2. thought."},
                 {"role": "user", "content": f"Goal: {goal}\nCurrent Context: {current_node.thought}"}
             ]
             alternatives = self.llm_client.generate(prompt)
@@ -63,7 +63,7 @@ class LanguageTreeSearch:
             # 2. Evaluate / Rollout phase
             for child in current_node.children:
                 eval_prompt = [
-                    {"role": "system", "content": "You are a reward evaluation function. Rate the logical correctness and alignment of this thought towards the goal on a scale of 0.0 to 1.0. Output ONLY the floating-point reward number."},
+                    {"role": "system", "content": "You are a reward evaluation function. Rate the logical correctness, robustness, and alignment of this thought towards the goal on a scale of 0.0 to 1.0. Output ONLY the floating-point reward number."},
                     {"role": "user", "content": f"Goal: {goal}\nThought: {child.thought}"}
                 ]
                 reward_str = self.llm_client.generate(eval_prompt).strip()

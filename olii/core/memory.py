@@ -37,8 +37,9 @@ class MemoryManager:
 
         text_to_summarize = "\n".join([f"{m['role'].upper()}: {m['content']}" for m in to_summarize])
 
+        # Prioritize key keywords (diff, error, patch, test) inside logs
         if self.summarizer_client:
-            prompt = [{"role": "user", "content": f"Summarize the following interaction history concisely for an AI assistant:\n{text_to_summarize}"}]
+            prompt = [{"role": "user", "content": f"Summarize the following interaction history concisely for an AI assistant. Focus heavily on code files, error logs, and git diff details:\n{text_to_summarize}"}]
             try:
                 summary = self.summarizer_client.generate(prompt)
                 self.summary_prefix = f"{self.summary_prefix} | {summary}".strip(" | ")
